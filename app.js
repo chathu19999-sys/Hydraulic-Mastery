@@ -1,246 +1,219 @@
 (() => {
   "use strict";
-  const cfg = window.HM_CONFIG || {};
-  const $ = (id) => document.getElementById(id);
+  const $ = id => document.getElementById(id);
+  const DB_NAME = "HydraulicMasteryLocalDB";
+  const DB_VERSION = 1;
+  const STORE = "resources";
   const CATEGORIES = ["PDF Library","Pump & Motor Gallery","Calculations","Technical Notes","Special Resources"];
-  const FILE_LIMIT = (Number(cfg.MAX_FILE_SIZE_MB) || 25) * 1024 * 1024;
-  let supabase = null, currentUser = null, resources = [], toastTimer = null;
+  const FILE_LIMIT = 25 * 1024 * 1024;
+  let db, resources = [], isAdmin = false, toastTimer;
 
-  const configured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY &&
-    !cfg.SUPABASE_URL.includes("YOUR-PROJECT") &&
-    !cfg.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const icon = c => ({"PDF Library":"▤","Pump & Motor Gallery":"⚙","Calculations":"∑","Technical Notes":"▧","Special Resources":"✧"}[c] || "▤");
+  const toast = msg => { $("toast").textContent = msg; $("toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(()=>$("toast").classList.remove("show"),3000); };
+  const modal = (id,open) => { $(id).classList.toggle("hidden",!open); document.body.style.overflow = open ? "hidden" : ""; };
+  const makeId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
-  function toast(message) {
-    const el = $("toast"); el.textContent = message; el.classList.add("show");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
-  }
-  function setConnection(state, label) {
-    const el = $("connectionStatus"); el.className = "connection " + state;
-    el.lastChild.textContent = " " + label;
-  }
-  function escapeHTML(value="") {
-    return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  }
-  function categoryIcon(category) {
-    return {"PDF Library":"▤","Pump & Motor Gallery":"⚙","Calculations":"∑","Technical Notes":"▧","Special Resources":"✧"}[category] || "▤";
-  }
-  function isImage(file) { return file && /^image\/(png|jpeg|webp)$/i.test(file.type); }
-  function setModal(id, open) { $(id).classList.toggle("hidden", !open); document.body.style.overflow = open ? "hidden" : ""; }
-
-  async function init() {
-    $("year").textContent = new Date().getFullYear();
-    if (!configured || !window.supabase?.createClient) {
-      setConnection("offline", "Setup required");
-      $("resourceGrid").innerHTML = '<div class="loading-card">Connect your Supabase project to load the live resource library. See README.md.</div>';
-      $("resourceCount").textContent = "—"; $("visibleCount").textContent = "0";
-      wireEvents(); return;
-    }
-    supabase = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
-    wireEvents();
-    const { data: { session } } = await supabase.auth.getSession();
-    currentUser = session?.user || null;
-    updateAuthUI();
-    supabase.auth.onAuthStateChange((_event, session) => {
-      currentUser = session?.user || null; updateAuthUI();
-      if (currentUser) loadResources();
+  function openDB() {
+    return new Promise((resolve,reject) => {
+      const req = indexedDB.open(DB_NAME,DB_VERSION);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        if (!d.objectStoreNames.contains(STORE)) {
+          const s = d.createObjectStore(STORE,{keyPath:"id"});
+          s.createIndex("createdAt","createdAt");
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
     });
-    await loadResources();
   }
-
-  function wireEvents() {
-    $("adminOpen").addEventListener("click", () => {
-      if (!configured) { toast("Add your Supabase settings in config.js first."); return; }
-      if (currentUser) { setModal("adminModal", true); loadAdminList(); }
-      else setModal("loginModal", true);
+  function tx(mode, action) {
+    return new Promise((resolve,reject) => {
+      const t = db.transaction(STORE,mode), store = t.objectStore(STORE);
+      let result;
+      try { result = action(store); } catch(e) { reject(e); return; }
+      t.oncomplete = () => resolve(result?.result);
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error);
     });
-    $("logoutBtn").addEventListener("click", async () => {
-      if (supabase) { await supabase.auth.signOut(); toast("You have signed out."); }
-    });
-    document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", () => {
-      setModal(el.dataset.close === "login" ? "loginModal" : "adminModal", false);
-    }));
-    $("loginForm").addEventListener("submit", login);
-    $("resourceForm").addEventListener("submit", saveResource);
-    $("cancelEditBtn").addEventListener("click", resetForm);
-    $("searchInput").addEventListener("input", renderResources);
-    $("categoryFilter").addEventListener("change", (e) => {
-      document.querySelectorAll(".category-tile").forEach(b => b.classList.toggle("active", b.dataset.category === e.target.value));
-      renderResources();
-    });
-    document.querySelectorAll(".category-tile").forEach(btn => btn.addEventListener("click", () => {
-      $("categoryFilter").value = btn.dataset.category; document.querySelectorAll(".category-tile").forEach(b => b.classList.toggle("active", b === btn)); renderResources();
-    }));
-    $("resourceCategory").addEventListener("change", updateContentLabel);
-    $("resourceFile").addEventListener("change", () => {
-      const f = $("resourceFile").files[0];
-      if (f && f.size > FILE_LIMIT) { $("resourceFile").value = ""; $("resourceMessage").textContent = `File exceeds ${cfg.MAX_FILE_SIZE_MB || 25} MB.`; }
-    });
-    updateContentLabel();
   }
-
-  function updateAuthUI() {
-    // Keep the dashboard button available after login so the admin can reopen it.
-    $("adminOpen").classList.remove("hidden");
-    $("adminOpen").textContent = currentUser ? "Admin dashboard" : "Admin login";
-    $("logoutBtn").classList.toggle("hidden", !currentUser);
-    if (!currentUser) setModal("adminModal", false);
+  const allItems = () => new Promise((resolve,reject) => {
+    const req = db.transaction(STORE).objectStore(STORE).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+  async function refresh() {
+    resources = (await allItems()).sort((a,b)=>b.createdAt-a.createdAt);
+    render();
+    if (isAdmin) renderAdmin();
   }
-
-  async function login(event) {
-    event.preventDefault();
-    if (!supabase) return;
-    const msg = $("loginMessage"); msg.textContent = "Signing in…";
-    const { error } = await supabase.auth.signInWithPassword({
-      email: $("loginEmail").value.trim(), password: $("loginPassword").value
-    });
-    if (error) { msg.textContent = error.message; return; }
-    msg.textContent = ""; $("loginForm").reset(); setModal("loginModal", false);
-    setModal("adminModal", true); await loadAdminList(); toast("Signed in.");
-  }
-
-  async function loadResources() {
-    if (!supabase) return;
-    $("resourceGrid").innerHTML = '<div class="loading-card"><div class="spinner"></div><span>Loading engineering resources…</span></div>';
-    const { data, error } = await supabase.from("resources")
-      .select("id,title,category,model,tags,description,content,file_name,file_path,file_url,mime_type,published,created_at")
-      .eq("published", true).order("created_at", { ascending: false });
-    if (error) {
-      $("resourceGrid").innerHTML = '<div class="loading-card">Could not load resources. Check the Supabase setup and database policies.</div>';
-      setConnection("offline", "Database error"); console.error(error); return;
-    }
-    resources = data || []; setConnection("online", "Connected"); renderResources();
-  }
-
-  function renderResources() {
-    const q = $("searchInput").value.trim().toLowerCase();
-    const cat = $("categoryFilter").value;
-    const filtered = resources.filter(r => (cat === "all" || r.category === cat) &&
-      [r.title,r.category,r.model,r.tags,r.description,r.content].filter(Boolean).join(" ").toLowerCase().includes(q));
-    $("resourceCount").textContent = resources.length;
-    $("visibleCount").textContent = filtered.length;
-    $("resultsTitle").textContent = cat === "all" ? "Latest resources" : cat;
-    $("resultsHint").textContent = q ? `Results matching “${q}”` : "Newest additions from the library";
-    $("emptyState").classList.toggle("hidden", filtered.length !== 0);
-    if (!filtered.length) { $("resourceGrid").innerHTML = ""; return; }
-    $("resourceGrid").innerHTML = filtered.map(r => {
-      const fileLink = r.file_url ? `<a class="resource-link" href="${escapeHTML(r.file_url)}" target="_blank" rel="noopener">Open resource ↗</a>` : "";
-      const noteLink = r.content ? `<button class="mini-btn view-note" data-id="${r.id}">Read details</button>` : "";
-      const date = r.created_at ? new Date(r.created_at).toLocaleDateString() : "";
-      const imagePreview = r.mime_type && r.mime_type.startsWith("image/") && r.file_url
-        ? `<a class="resource-image-link" href="${escapeHTML(r.file_url)}" target="_blank" rel="noopener"><img class="resource-image" src="${escapeHTML(r.file_url)}" alt="${escapeHTML(r.title)}" loading="lazy"></a>` : "";
-      return `<article class="resource-card">
-        ${imagePreview}
-        <div class="resource-card-top"><span class="resource-icon">${categoryIcon(r.category)}</span><span class="resource-type">${escapeHTML(r.category)}</span></div>
-        <h4>${escapeHTML(r.title)}</h4>
-        <p>${escapeHTML(r.description || r.model || "Technical resource from Hydraulic Mastery.")}</p>
-        <div class="resource-meta"><span>${escapeHTML(r.model || date)}</span><span>${fileLink || noteLink}</span></div>
-      </article>`;
+  function render() {
+    const q = $("searchInput").value.trim().toLowerCase(), cat = $("categoryFilter").value;
+    const list = resources.filter(r => r.published && (cat==="all" || r.category===cat) &&
+      [r.title,r.category,r.model,r.tags,r.description,r.content].join(" ").toLowerCase().includes(q));
+    $("resourceCount").textContent = resources.filter(r=>r.published).length;
+    $("visibleCount").textContent = list.length;
+    $("resultsTitle").textContent = cat==="all" ? "Latest resources" : cat;
+    $("resultsHint").textContent = q ? `Results matching “${q}”` : "Stored in this browser";
+    $("emptyState").classList.toggle("hidden",!!list.length);
+    $("resourceGrid").innerHTML = list.map(r => {
+      const img = r.file && r.file.type.startsWith("image/") ? `<img class="resource-image" src="${URL.createObjectURL(r.file)}" alt="${esc(r.title)}" loading="lazy">` : "";
+      const file = r.file ? `<a class="resource-link" href="${URL.createObjectURL(r.file)}" target="_blank" rel="noopener" download="${esc(r.fileName||r.title)}">Open / download ↗</a>` : "";
+      const content = r.content ? `<button class="mini-btn view-note" data-id="${esc(r.id)}">Read details</button>` : "";
+      return `<article class="resource-card">${img ? `<div class="resource-image-link">${img}</div>` : ""}
+        <div class="resource-card-top"><span class="resource-icon">${icon(r.category)}</span><span class="resource-type">${esc(r.category)}</span></div>
+        <h4>${esc(r.title)}</h4><p>${esc(r.description || r.model || "Technical resource from Hydraulic Mastery.")}</p>
+        <div class="resource-meta"><span>${esc(r.model || new Date(r.createdAt).toLocaleDateString())}</span><span>${file || content}</span></div></article>`;
     }).join("");
-    document.querySelectorAll(".view-note").forEach(btn => btn.addEventListener("click", () => {
-      const item = resources.find(r => r.id === btn.dataset.id); if (item) showNote(item);
-    }));
+    document.querySelectorAll(".view-note").forEach(b=>b.addEventListener("click",()=>showNote(resources.find(r=>r.id===b.dataset.id))));
   }
-
-  function showNote(item) {
-    const w = window.open("", "_blank", "noopener,noreferrer");
-    if (!w) { toast("Allow pop-ups to view this note."); return; }
-    const safeTitle = escapeHTML(item.title), safeContent = escapeHTML(item.content).replace(/\n/g,"<br>");
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${safeTitle}</title><style>body{font:16px/1.8 Arial;background:#0b1b2c;color:#eaf3fb;padding:40px;max-width:850px;margin:auto}h1{color:#65c7f4}p{white-space:normal;color:#c2d1df}</style></head><body><h1>${safeTitle}</h1><p>${safeContent}</p></body></html>`);
+  function showNote(r) {
+    if (!r) return;
+    const w = window.open("","_blank");
+    if (!w) { toast("Allow pop-ups to read this note."); return; }
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(r.title)}</title><style>body{font:16px/1.8 Arial;background:#0b1b2c;color:#eaf3fb;padding:36px;max-width:850px;margin:auto}h1{color:#e5b52b;white-space:pre-wrap}p{white-space:pre-wrap}</style><h1>${esc(r.title)}</h1><p>${esc(r.content)}</p>`);
     w.document.close();
   }
-
-  async function saveResource(event) {
-    event.preventDefault();
-    if (!currentUser) { toast("Please sign in first."); return; }
-    const id = $("editingId").value;
-    const file = $("resourceFile").files[0];
-    const btn = $("saveResourceBtn"), msg = $("resourceMessage");
-    if (file && file.size > FILE_LIMIT) { msg.textContent = `File exceeds ${cfg.MAX_FILE_SIZE_MB || 25} MB.`; return; }
-    btn.disabled = true; btn.textContent = "Saving…"; msg.textContent = "";
-    let existing = id ? resources.find(r => r.id === id) : null;
-    let filePath = existing?.file_path || null, fileUrl = existing?.file_url || null;
-    let fileName = existing?.file_name || null, mimeType = existing?.mime_type || null;
-    try {
-      if (file) {
-        const cleanName = file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"-").slice(-100);
-        const path = `${currentUser.id}/${crypto.randomUUID()}-${cleanName}`;
-        const { error: uploadError } = await supabase.storage.from(cfg.STORAGE_BUCKET || "hm-resources").upload(path, file, { upsert: false, contentType: file.type || "application/octet-stream" });
-        if (uploadError) throw uploadError;
-        const { data: publicData } = supabase.storage.from(cfg.STORAGE_BUCKET || "hm-resources").getPublicUrl(path);
-        filePath = path; fileUrl = publicData.publicUrl; fileName = file.name; mimeType = file.type || null;
-      }
-      const payload = {
-        title: $("resourceTitle").value.trim(),
-        category: $("resourceCategory").value,
-        model: $("resourceModel").value.trim() || null,
-        tags: $("resourceTags").value.trim() || null,
-        description: $("resourceDescription").value.trim() || null,
-        content: $("resourceContent").value.trim() || null,
-        file_path: filePath, file_url: fileUrl, file_name: fileName, mime_type: mimeType,
-        published: $("resourcePublished").checked,
-        updated_at: new Date().toISOString()
-      };
-      if (id) {
-        const { error } = await supabase.from("resources").update(payload).eq("id", id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("resources").insert(payload);
-        if (error) throw error;
-      }
-      msg.textContent = "Resource saved successfully."; msg.classList.add("success");
-      resetForm(); await loadResources(); await loadAdminList(); toast("Resource saved.");
-    } catch (err) {
-      console.error(err); msg.textContent = err.message || "Could not save resource.";
-    } finally {
-      btn.disabled = false; btn.textContent = id ? "Update resource" : "Publish resource";
-    }
+  function renderAdmin() {
+    const el = $("adminResourceList");
+    if (!resources.length) { el.innerHTML = '<p class="muted">No resources saved yet.</p>'; return; }
+    el.innerHTML = resources.map(r=>`<div class="admin-row"><div><b>${esc(r.title)}</b><small>${esc(r.category)} · ${r.published?"Published":"Pending review"}</small></div><div class="admin-row-actions">${!r.published?`<button class="mini-btn approve-btn" data-id="${esc(r.id)}">Approve</button>`:""}<button class="mini-btn edit-btn" data-id="${esc(r.id)}">Edit</button><button class="mini-btn danger delete-btn" data-id="${esc(r.id)}">Delete</button></div></div>`).join("");
+    el.querySelectorAll(".approve-btn").forEach(b=>b.onclick=()=>updateItem(b.dataset.id,{published:true}));
+    el.querySelectorAll(".edit-btn").forEach(b=>b.onclick=()=>editItem(b.dataset.id));
+    el.querySelectorAll(".delete-btn").forEach(b=>b.onclick=()=>deleteItem(b.dataset.id));
   }
-
-  async function loadAdminList() {
-    if (!supabase || !currentUser) return;
-    const el = $("adminResourceList"); el.innerHTML = '<p class="muted">Loading resources…</p>';
-    const { data, error } = await supabase.from("resources").select("id,title,category,published,file_path").order("created_at",{ascending:false}).limit(100);
-    if (error) { el.textContent = error.message; return; }
-    if (!data?.length) { el.innerHTML = '<p class="muted">No resources have been added yet.</p>'; return; }
-    el.innerHTML = data.map(r => `<div class="admin-row"><div><b>${escapeHTML(r.title)}</b><small>${escapeHTML(r.category)} · ${r.published ? "Published" : "Draft"}</small></div><div class="admin-row-actions"><button class="mini-btn edit-btn" data-id="${r.id}">Edit</button><button class="mini-btn danger delete-btn" data-id="${r.id}">Delete</button></div></div>`).join("");
-    el.querySelectorAll(".edit-btn").forEach(b => b.addEventListener("click", () => editResource(b.dataset.id)));
-    el.querySelectorAll(".delete-btn").forEach(b => b.addEventListener("click", () => deleteResource(b.dataset.id)));
+  async function updateItem(id,patch) {
+    const item=resources.find(r=>r.id===id); if(!item)return;
+    await tx("readwrite",s=>s.put({...item,...patch,updatedAt:Date.now()}));
+    await refresh(); toast("Resource updated.");
   }
-
-  async function editResource(id) {
-    const { data, error } = await supabase.from("resources").select("*").eq("id",id).single();
-    if (error) { toast(error.message); return; }
-    $("editingId").value = data.id; $("resourceTitle").value = data.title || "";
-    $("resourceCategory").value = data.category; $("resourceModel").value = data.model || "";
-    $("resourceTags").value = data.tags || ""; $("resourceDescription").value = data.description || "";
-    $("resourceContent").value = data.content || ""; $("resourcePublished").checked = !!data.published;
-    $("currentFile").textContent = data.file_name ? `Current file: ${data.file_name} (choose a new file to replace it)` : "No file attached.";
-    $("currentFile").classList.remove("hidden"); $("saveResourceBtn").textContent = "Update resource";
+  function editItem(id) {
+    const r=resources.find(x=>x.id===id); if(!r)return;
+    $("editingId").value=r.id; $("resourceTitle").value=r.title; $("resourceCategory").value=r.category;
+    $("resourceModel").value=r.model||""; $("resourceTags").value=r.tags||"";
+    $("resourceDescription").value=r.description||""; $("resourceContent").value=r.content||"";
+    $("resourcePublished").checked=!!r.published;
+    $("currentFile").textContent=r.fileName?`Current file: ${r.fileName} (choose a new file to replace it)`:"No file attached.";
+    $("currentFile").classList.remove("hidden"); $("saveResourceBtn").textContent="Update resource";
     updateContentLabel(); $("resourceForm").scrollIntoView({behavior:"smooth",block:"start"});
   }
-
-  async function deleteResource(id) {
-    if (!confirm("Delete this resource permanently? This also removes its attached file.")) return;
-    const { data, error } = await supabase.from("resources").select("file_path").eq("id",id).single();
-    if (error) { toast(error.message); return; }
-    const { error: deleteError } = await supabase.from("resources").delete().eq("id",id);
-    if (deleteError) { toast(deleteError.message); return; }
-    if (data.file_path) {
-      const { error: storageError } = await supabase.storage.from(cfg.STORAGE_BUCKET || "hm-resources").remove([data.file_path]);
-      if (storageError) console.warn("Storage file cleanup failed:", storageError.message);
-    }
-    await loadResources(); await loadAdminList(); toast("Resource deleted.");
-  }
-
-  function resetForm() {
-    $("resourceForm").reset(); $("editingId").value = ""; $("currentFile").classList.add("hidden");
-    $("saveResourceBtn").textContent = "Publish resource"; $("resourceMessage").textContent = "";
-    $("resourceMessage").classList.remove("success"); updateContentLabel();
+  async function deleteItem(id) {
+    if(!confirm("Delete this resource from this browser?"))return;
+    await tx("readwrite",s=>s.delete(id)); await refresh(); toast("Resource deleted.");
   }
   function updateContentLabel() {
-    const cat = $("resourceCategory").value;
-    $("contentLabel").classList.toggle("hidden", !["Calculations","Technical Notes","Special Resources"].includes(cat));
+    $("contentLabel").classList.toggle("hidden",!["Calculations","Technical Notes","Special Resources"].includes($("resourceCategory").value));
   }
-
-  document.addEventListener("DOMContentLoaded", init);
+  function resetForm() {
+    $("resourceForm").reset(); $("editingId").value=""; $("currentFile").classList.add("hidden");
+    $("saveResourceBtn").textContent="Publish resource"; $("resourceMessage").textContent="";
+    $("resourceMessage").classList.remove("success"); updateContentLabel();
+  }
+  async function saveAdminResource(e) {
+    e.preventDefault();
+    if(!isAdmin)return;
+    const old=resources.find(r=>r.id===$("editingId").value), f=$("resourceFile").files[0];
+    if(f && f.size>FILE_LIMIT){$("resourceMessage").textContent="File exceeds 25 MB.";return;}
+    const item={
+      id:old?.id||makeId(), title:$("resourceTitle").value.trim(), category:$("resourceCategory").value,
+      model:$("resourceModel").value.trim(), tags:$("resourceTags").value.trim(),
+      description:$("resourceDescription").value.trim(), content:$("resourceContent").value.trim(),
+      file:f||old?.file||null, fileName:f?.name||old?.fileName||"",
+      published:$("resourcePublished").checked, createdAt:old?.createdAt||Date.now(), updatedAt:Date.now()
+    };
+    await tx("readwrite",s=>s.put(item)); resetForm(); await refresh(); toast("Resource saved in this browser.");
+  }
+  async function submitPublic(e) {
+    e.preventDefault();
+    const f=$("publicFile").files[0], msg=$("publicSubmitMessage");
+    if(f && f.size>FILE_LIMIT){msg.textContent="File exceeds 25 MB.";return;}
+    const item={
+      id:makeId(), title:$("publicTitle").value.trim(), category:$("publicCategory").value,
+      model:$("publicModel").value.trim(), tags:"", description:$("publicContent").value.trim().slice(0,1500),
+      content:$("publicContent").value.trim(), file:f||null, fileName:f?.name||"",
+      contributorName:$("submitterName").value.trim(), published:false, createdAt:Date.now(), updatedAt:Date.now()
+    };
+    await tx("readwrite",s=>s.add(item)); $("publicSubmitForm").reset();
+    msg.textContent="Saved as pending in this browser. Admin can review it on this device.";
+    await refresh();
+  }
+  async function hashPin(pin,salt) {
+    const enc=new TextEncoder();
+    const key=await crypto.subtle.importKey("raw",enc.encode(pin),"PBKDF2",false,["deriveBits"]);
+    const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:enc.encode(salt),iterations:120000,hash:"SHA-256"},key,256);
+    return [...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,"0")).join("");
+  }
+  async function login(e) {
+    e.preventDefault();
+    const pin=$("loginPassword").value, saved=localStorage.getItem("hm_local_pin_hash"), salt=localStorage.getItem("hm_local_pin_salt");
+    const msg=$("loginMessage");
+    if(!saved) {
+      if(pin.length<4){msg.textContent="Use at least 4 characters.";return;}
+      const s=makeId(); localStorage.setItem("hm_local_pin_salt",s); localStorage.setItem("hm_local_pin_hash",await hashPin(pin,s));
+      msg.textContent="Local PIN created. This is not secure authentication."; isAdmin=true;
+    } else {
+      if(await hashPin(pin,salt)!==saved){msg.textContent="Incorrect PIN.";return;}
+      isAdmin=true; msg.textContent="";
+    }
+    $("loginForm").reset(); $("adminOpen").textContent="Admin dashboard"; $("logoutBtn").classList.remove("hidden");
+    modal("loginModal",false); modal("adminModal",true); await refresh();
+  }
+  function logout(){isAdmin=false;$("adminOpen").textContent="Admin login";$("logoutBtn").classList.add("hidden");modal("adminModal",false);toast("Admin panel closed.");}
+  function exportBackup() {
+    const data=resources.map(r=>({...r,file:null,fileData:null}));
+    const jobs=resources.map(async r=>{
+      if(r.file) data.find(x=>x.id===r.id).fileData=await blobToDataURL(r.file);
+    });
+    Promise.all(jobs).then(()=>{
+      const blob=new Blob([JSON.stringify({format:"HM_LOCAL_BACKUP_V1",resources:data},null,2)],{type:"application/json"});
+      const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="hydraulic-mastery-backup.json";a.click();URL.revokeObjectURL(a.href);
+    });
+  }
+  const blobToDataURL = blob => new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});
+  async function importBackup(file) {
+    if(!file)return;
+    try{
+      const obj=JSON.parse(await file.text());
+      if(obj.format!=="HM_LOCAL_BACKUP_V1"||!Array.isArray(obj.resources))throw Error("Invalid Hydraulic Mastery backup.");
+      for(const r of obj.resources){
+        let blob=null;
+        if(r.fileData){const res=await fetch(r.fileData);blob=await res.blob();}
+        const {fileData,...rest}=r; await tx("readwrite",s=>s.put({...rest,file:blob}));
+      }
+      await refresh();toast("Backup imported.");
+    }catch(e){toast(e.message||"Could not import backup.");}
+    $("importBackupInput").value="";
+  }
+  function wire() {
+    $("submitOpen").onclick=()=>modal("submitModal",true);
+    $("heroSubmitOpen").onclick=()=>modal("submitModal",true);
+    $("publicSubmitForm").onsubmit=submitPublic;
+    $("adminOpen").onclick=()=>{if(isAdmin){modal("adminModal",true);refresh();}else{
+      const first=!localStorage.getItem("hm_local_pin_hash");
+      $("loginSubmit").textContent=first?"Create admin PIN":"Unlock admin panel";
+      $("loginPassword").placeholder=first?"Create a PIN (at least 4 characters)":"Enter your admin PIN";
+      $("loginPassword").autocomplete=first?"new-password":"current-password";
+      modal("loginModal",true);
+    }};
+    $("logoutBtn").onclick=logout;
+    document.querySelectorAll("[data-close]").forEach(el=>el.onclick=()=>{
+      const map={login:"loginModal",admin:"adminModal",submit:"submitModal"}; if(map[el.dataset.close])modal(map[el.dataset.close],false);
+    });
+    $("loginForm").onsubmit=login; $("resourceForm").onsubmit=saveAdminResource;
+    $("cancelEditBtn").onclick=resetForm;
+    $("resourceCategory").onchange=updateContentLabel;
+    $("searchInput").oninput=render;
+    $("categoryFilter").onchange=()=>{document.querySelectorAll(".category-tile").forEach(b=>b.classList.toggle("active",b.dataset.category===$("categoryFilter").value));render();};
+    document.querySelectorAll(".category-tile").forEach(b=>b.onclick=()=>{$("categoryFilter").value=b.dataset.category;document.querySelectorAll(".category-tile").forEach(x=>x.classList.toggle("active",x===b));render();});
+    $("exportBackupBtn").onclick=exportBackup;
+    $("importBackupInput").onchange=e=>importBackup(e.target.files[0]);
+  }
+  async function init(){
+    $("year").textContent=new Date().getFullYear();
+    try{db=await openDB();await refresh();$("connectionStatus").className="connection offline";$("connectionStatus").innerHTML='<span class="status-dot"></span> Local browser storage';}
+    catch(e){$("resourceGrid").innerHTML='<div class="loading-card">Browser storage is unavailable. Try a modern browser or localhost.</div>';console.error(e);}
+    wire();
+  }
+  document.addEventListener("DOMContentLoaded",init);
 })();

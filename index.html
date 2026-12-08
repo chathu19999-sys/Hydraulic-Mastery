@@ -5,20 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Hydraulic Mastery Engineering Hub — hydraulic manuals, pump and motor references, calculations, technical notes and engineering resources.">
   <meta name="theme-color" content="#081525">
+  <meta property="og:title" content="Hydraulic Mastery Engineering Hub">
+  <meta property="og:description" content="Hydraulic engineering manuals, pump and motor references, calculations and technical resources.">
+  <meta property="og:image" content="assets/hydraulic-mastery-logo.webp">
+  <link rel="icon" type="image/webp" href="assets/hydraulic-mastery-logo.webp">
   <title>Hydraulic Mastery Engineering Hub</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <header class="topbar">
     <a class="brand" href="#" aria-label="Hydraulic Mastery home">
-      <span class="brand-mark">HM</span>
+      <img class="brand-logo" src="assets/hydraulic-mastery-logo.webp" alt="Hydraulic Mastery official logo">
       <span class="brand-copy"><strong>HYDRAULIC <i>MASTERY</i></strong><small>ENGINEERING KNOWLEDGE HUB</small></span>
     </a>
     <nav class="nav-links">
@@ -26,7 +28,8 @@
       <a href="#about">About</a>
     </nav>
     <div class="top-actions">
-      <span id="connectionStatus" class="connection"><span class="status-dot"></span> Connecting</span>
+      <span id="connectionStatus" class="connection offline"><span class="status-dot"></span> This device storage</span>
+      <button id="submitOpen" class="button button-primary">Share a resource</button>
       <button id="adminOpen" class="button button-outline">Admin login</button>
       <button id="logoutBtn" class="button button-outline hidden">Log out</button>
     </div>
@@ -37,9 +40,10 @@
       <div class="hero-content">
         <div class="eyebrow"><span></span> THE HYDRAULIC ENGINEERING RESOURCE PLATFORM</div>
         <h1>Understand the power<br>behind <span>hydraulics.</span></h1>
-        <p class="hero-lead">A growing technical library for hydraulic engineers, technicians, students and industry professionals.</p>
+        <p class="hero-lead">A growing technical library for hydraulic engineers, technicians, students and industry professionals. Save resources directly in this browser — no Supabase account required.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="#library">Explore resources <span>↗</span></a>
+          <button class="button button-outline" id="heroSubmitOpen">Contribute knowledge</button>
           <span class="hero-note">Learn · Explore · Calculate · Engineer</span>
         </div>
         <div class="hero-stats">
@@ -119,18 +123,40 @@
     </section>
   </main>
 
-  <footer><a class="footer-brand" href="#">HYDRAULIC <span>MASTERY</span></a><span>Engineering Knowledge Hub</span><span>© <span id="year"></span> Hydraulic Mastery</span></footer>
+  <footer><a class="footer-brand" href="#"><img src="assets/hydraulic-mastery-logo.webp" alt="" class="footer-logo"><span>HYDRAULIC MASTERY</span></a><span>Engineering Knowledge Hub</span><span>© <span id="year"></span> Hydraulic Mastery</span></footer>
+
+
+  <div id="submitModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="submitTitle">
+    <div class="modal-backdrop" data-close="submit"></div>
+    <div class="modal-panel small-panel">
+      <button class="modal-close" data-close="submit" aria-label="Close">×</button>
+      <div class="eyebrow">COMMUNITY CONTRIBUTION</div><h2 id="submitTitle">Share engineering knowledge</h2>
+      <p class="modal-subtitle">Add a resource to this browser's local library. It will be visible on this device only.</p>
+      <form id="publicSubmitForm">
+        <label>Your name / contributor name<input id="submitterName" maxlength="80" required placeholder="Your name"></label>
+        <label>Resource title<input id="publicTitle" maxlength="140" required placeholder="e.g. Hydraulic pump troubleshooting guide"></label>
+        <label>Category<select id="publicCategory" required>
+          <option>PDF Library</option><option>Pump & Motor Gallery</option><option>Calculations</option><option>Technical Notes</option><option>Special Resources</option>
+        </select></label>
+        <label>Manufacturer / model <span class="optional">(optional)</span><input id="publicModel" maxlength="120" placeholder="e.g. Rexroth A10VSO"></label>
+        <label>Description / calculation / note<textarea id="publicContent" rows="4" maxlength="5000" placeholder="Share useful technical details…"></textarea></label>
+        <label>Attach a file <span class="optional">(PDF, image or document; max 25 MB)</span><input id="publicFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"></label>
+        <p class="fine-print">Saved only in this browser on this device; it is not uploaded to a shared server or visible to other visitors. Please submit only material you own or have permission to share.</p>
+        <button class="button button-primary full-button" id="publicSubmitBtn" type="submit">Send for admin review</button>
+        <p id="publicSubmitMessage" class="form-message" aria-live="polite"></p>
+      </form>
+    </div>
+  </div>
 
   <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="modal-backdrop" data-close="login"></div>
     <div class="modal-panel small-panel">
       <button class="modal-close" data-close="login" aria-label="Close">×</button>
       <div class="eyebrow">RESTRICTED AREA</div><h2 id="loginTitle">Administrator login</h2>
-      <p class="modal-subtitle">Sign in with your authorised administrator account.</p>
+      <p class="modal-subtitle">Create a local admin PIN on first use, or enter your PIN to manage resources on this browser. This is a convenience lock, not secure website authentication.</p>
       <form id="loginForm">
-        <label>Email address<input id="loginEmail" type="email" autocomplete="username" required placeholder="admin@example.com"></label>
-        <label>Password<input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Your password"></label>
-        <button class="button button-primary full-button" type="submit">Sign in securely</button>
+        <label id="pinLabel">Admin PIN<input id="loginPassword" type="password" inputmode="numeric" minlength="4" maxlength="64" autocomplete="new-password" required placeholder="Create a PIN (at least 4 characters)"></label>
+        <button class="button button-primary full-button" type="submit" id="loginSubmit">Create admin PIN</button>
         <p id="loginMessage" class="form-message" aria-live="polite"></p>
       </form>
     </div>
@@ -141,7 +167,7 @@
     <div class="modal-panel admin-panel">
       <button class="modal-close" data-close="admin" aria-label="Close">×</button>
       <div class="eyebrow">CONTENT MANAGEMENT</div><h2 id="adminTitle">Resource manager</h2>
-      <p class="modal-subtitle">Publish a resource to the public knowledge library.</p>
+      <p class="modal-subtitle">Manage resources saved in this browser. Export a backup regularly if you need to move your library.</p>
       <form id="resourceForm">
         <input type="hidden" id="editingId">
         <div class="form-grid">
@@ -160,7 +186,7 @@
         <div class="form-actions"><button class="button button-primary" type="submit" id="saveResourceBtn">Publish resource</button><button class="button button-ghost" type="button" id="cancelEditBtn">Clear form</button></div>
         <p id="resourceMessage" class="form-message" aria-live="polite"></p>
       </form>
-      <div class="admin-list-wrap"><h3>Manage published resources</h3><div id="adminResourceList"><p class="muted">Loading…</p></div></div>
+      <div class="admin-list-wrap"><h3>Manage local resources</h3><div class="form-actions"><button class="button button-outline" type="button" id="exportBackupBtn">Export backup</button><label class="button button-outline import-label">Import backup<input id="importBackupInput" type="file" accept=".json,application/json" hidden></label></div><div id="adminResourceList"><p class="muted">Loading…</p></div></div>
     </div>
   </div>
 

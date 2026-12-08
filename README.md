@@ -1,87 +1,42 @@
-# Hydraulic Mastery Engineering Hub
+# Hydraulic Mastery Engineering Hub — No-Supabase Edition
 
-A responsive dark-theme hydraulic engineering resource library built with HTML, CSS, JavaScript and Supabase. Designed for deployment on GitHub Pages.
+A dark-themed, static website with your Hydraulic Mastery logo. It does not use Supabase, a database server, or any backend service.
 
-## Features
+## Included
+- PDF, pump/motor photo, calculations, notes and special resource categories.
+- Add resources from the admin dashboard.
+- Public contribution form with local pending-review workflow.
+- Search, category filters, publish/unpublish, edit and delete.
+- IndexedDB browser storage for resource text and attached files.
+- Export/import JSON backup.
+- GitHub Pages deployment.
 
-- Public resource library with search and category filtering.
-- Five categories: PDF Library, Pump & Motor Gallery, Calculations, Technical Notes and Special Resources.
-- Supabase email/password administrator authentication.
-- Admin-only upload, edit, publish/unpublish and delete.
-- Supabase Storage for permanent file storage.
-- PostgreSQL database with Row Level Security (RLS).
-- Mobile-responsive layout.
+## Important limitation (please read)
+This edition stores all uploaded files and resource records in the browser's IndexedDB on the current device and browser only. It does **not** upload data to a central server. Therefore:
+- A visitor's contribution is only saved on that visitor's own browser.
+- The admin cannot see uploads submitted from other people's devices.
+- The public website's visitors do not share one common library.
+- Clearing browser data, changing browser/profile/device, or private browsing can remove or hide the local library.
+- Export a backup regularly and keep it safe.
 
-## 1. Create a Supabase project
+A true shared public upload library with admin approval and secure authentication requires some backend/server/database/storage service. Without one, a static GitHub Pages website cannot securely share uploads between visitors. The local admin PIN is only a convenience lock and is not secure authentication; do not use it to protect confidential content.
 
-1. Open https://supabase.com and create a project.
-2. In **Project Settings → API**, copy the **Project URL** and the **publishable/anon key**.
-3. Open **SQL Editor** in the Supabase dashboard.
-4. Paste the full contents of `supabase-setup.sql` and run it.
-5. In **Authentication → Providers**, make sure Email provider is enabled.
-6. In **Authentication → Users**, create your administrator user with your email and a strong password. Disable public sign-ups in Authentication settings if you do not want anyone to register.
-7. Copy the new user's UUID from the Users page.
-8. In SQL Editor, run this command with your actual UUID:
-
-```sql
-insert into public.admin_users (user_id)
-values ('YOUR-AUTH-USER-UUID-HERE');
-```
-
-Only users whose UUID is in `admin_users` can write to the database or upload files. Creating an Auth user alone does not grant admin rights.
-
-## 2. Configure the website
-
-Open `config.js` and replace the placeholders:
-
-```js
-window.HM_CONFIG = {
-  SUPABASE_URL: "https://YOUR-PROJECT-REF.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY",
-  STORAGE_BUCKET: "hm-resources",
-  MAX_FILE_SIZE_MB: 25
-};
-```
-
-Use the Supabase **publishable key** (or legacy anon key), never the `service_role` or secret key. The publishable/anon key is intended to be used in a browser when RLS is correctly configured.
-
-## 3. Test locally
-
-For a simple local test, run a local static server from this folder, for example:
+## Run locally
+Open `index.html` in a modern browser. If browser restrictions prevent IndexedDB or file handling, run a local server:
 
 ```bash
 python -m http.server 8000
 ```
 
-Then visit http://localhost:8000. Opening `index.html` directly as a `file://` URL may cause browser restrictions.
+Then visit http://localhost:8000.
 
-## 4. Publish with GitHub Pages
+## Deploy to GitHub Pages
+1. Create a GitHub repository.
+2. Upload `index.html`, `styles.css`, `app.js`, `README.md` and the entire `assets/` folder.
+3. Commit to the `main` branch.
+4. Open **Settings → Pages**.
+5. Under Build and deployment, choose **Deploy from a branch**.
+6. Select `main` and `/(root)`, then Save.
+7. Open the published GitHub Pages URL.
 
-1. Create a GitHub repository, for example `hydraulic-mastery-engineering-hub`.
-2. Upload `index.html`, `styles.css`, `app.js`, `config.js`, `supabase-setup.sql` and `README.md` to the repository root.
-3. Commit the files to the `main` branch.
-4. In GitHub, open **Settings → Pages**.
-5. Under **Build and deployment**, choose **Deploy from a branch**.
-6. Select branch `main` and folder `/ (root)`, then Save.
-7. Wait for GitHub Pages to publish the site. The URL appears in the Pages section.
-
-The SQL file and README can be kept in the repository, but do not expose passwords or service-role keys. The website only needs the Supabase URL and publishable/anon key in `config.js`.
-
-## 5. How to use the website
-
-- Visitors can search and filter published resources.
-- Select **Admin login** and sign in with the admin email/password created in Supabase.
-- Add a title and category. Add model/manufacturer, tags and description where useful.
-- Attach a file or enter note/calculation content.
-- Tick **Publish** to make it visible to everyone. Untick to save it as a draft.
-- Use Edit or Delete in the resource manager.
-
-## Important security and operating notes
-
-- Never put a Supabase `service_role` key, secret key, database password or personal admin password in frontend code or GitHub.
-- RLS is the actual permission boundary. The UI login alone is not security.
-- The `hm-resources` bucket is public so visitors can open published file links. Anyone who obtains a file URL can read that file. Do not upload confidential or private documents.
-- The SQL limits uploads to 25 MB and the listed MIME types. Adjust both the bucket settings and frontend validation if you need different file types or size limits.
-- If an admin account is compromised, reset its password and remove its UUID from `public.admin_users`.
-- For a production site, consider custom-domain HTTPS, periodic backups, image optimisation and a review process before publishing technical documents.
-- This starter project has not been connected to your Supabase project or deployed to your GitHub account. Those steps require your own account credentials and explicit actions.
+No API keys, Supabase configuration, SQL setup, or environment secrets are needed.
