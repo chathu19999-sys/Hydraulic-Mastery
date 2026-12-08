@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Hydraulic Mastery Engineering Hub — hydraulic manuals, pump and motor references, calculations, technical notes and engineering resources.">
+  <meta name="theme-color" content="#081525">
+  <title>Hydraulic Mastery Engineering Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Hydraulic Mastery home">
+      <span class="brand-mark">HM</span>
+      <span class="brand-copy"><strong>HYDRAULIC <i>MASTERY</i></strong><small>ENGINEERING KNOWLEDGE HUB</small></span>
+    </a>
+    <nav class="nav-links">
+      <a href="#library">Knowledge library</a>
+      <a href="#about">About</a>
+    </nav>
+    <div class="top-actions">
+      <span id="connectionStatus" class="connection"><span class="status-dot"></span> Connecting</span>
+      <button id="adminOpen" class="button button-outline">Admin login</button>
+      <button id="logoutBtn" class="button button-outline hidden">Log out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-content">
+        <div class="eyebrow"><span></span> THE HYDRAULIC ENGINEERING RESOURCE PLATFORM</div>
+        <h1>Understand the power<br>behind <span>hydraulics.</span></h1>
+        <p class="hero-lead">A growing technical library for hydraulic engineers, technicians, students and industry professionals.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#library">Explore resources <span>↗</span></a>
+          <span class="hero-note">Learn · Explore · Calculate · Engineer</span>
+        </div>
+        <div class="hero-stats">
+          <div><strong id="resourceCount">—</strong><span>Resources</span></div>
+          <div><strong>05</strong><span>Knowledge areas</span></div>
+          <div><strong>24/7</strong><span>Access</span></div>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
+        <div class="machine-card">
+          <div class="machine-top"><span>HYDRAULIC SYSTEM</span><span class="live-dot">● ONLINE</span></div>
+          <svg viewBox="0 0 500 310" role="img" aria-label="Stylized hydraulic circuit illustration">
+            <defs><linearGradient id="metal" x1="0" x2="1"><stop stop-color="#8ea8c2"/><stop offset=".5" stop-color="#e0eaf4"/><stop offset="1" stop-color="#718ba8"/></linearGradient></defs>
+            <path d="M65 155 H155 M245 155 H310 M390 155 H445 M310 155 V75 H390 V155 M155 155 V235 H310 V155" fill="none" stroke="#28a9ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M65 155 H155" stroke="#7ce0c3" stroke-width="3" stroke-dasharray="7 8"/>
+            <rect x="155" y="112" width="90" height="86" rx="9" fill="#172d47" stroke="url(#metal)" stroke-width="4"/>
+            <path d="M170 155 L205 125 L205 185 Z M230 155 L205 125 L205 185" fill="none" stroke="#d8e7f5" stroke-width="3"/>
+            <rect x="310" y="54" width="80" height="42" rx="6" fill="#172d47" stroke="url(#metal)" stroke-width="4"/>
+            <path d="M350 96 V128" stroke="#dce9f5" stroke-width="8"/>
+            <rect x="332" y="126" width="36" height="60" rx="5" fill="url(#metal)"/>
+            <path d="M350 186 V213" stroke="#dce9f5" stroke-width="8"/>
+            <path d="M350 213 H390" stroke="#28a9ff" stroke-width="7"/>
+            <circle cx="65" cy="155" r="25" fill="#142b45" stroke="#7ce0c3" stroke-width="4"/>
+            <path d="M55 145 L75 155 L55 165 Z" fill="#7ce0c3"/>
+            <path d="M65 180 V230 H95" stroke="#7ce0c3" stroke-width="4" fill="none"/>
+            <rect x="95" y="213" width="60" height="34" rx="5" fill="#142b45" stroke="#7ce0c3" stroke-width="3"/>
+            <text x="125" y="235" fill="#d9e9f7" text-anchor="middle" font-size="11">TANK</text>
+            <g fill="#9db3c9" font-size="11"><text x="200" y="215" text-anchor="middle">DIRECTIONAL VALVE</text><text x="350" y="40" text-anchor="middle">CYLINDER</text><text x="65" y="115" text-anchor="middle">PUMP</text></g>
+            <circle cx="445" cy="155" r="6" fill="#7ce0c3"/>
+          </svg>
+          <div class="machine-bottom"><span>FLOW</span><div class="flow-line"></div><span>PRESSURE</span><b>250 BAR</b></div>
+        </div>
+        <div class="floating-tag tag-one">01 / KNOWLEDGE</div>
+        <div class="floating-tag tag-two">PRECISION ENGINEERING</div>
+      </div>
+    </section>
+
+    <section class="library-section" id="library">
+      <div class="section-heading">
+        <div><div class="eyebrow">EXPLORE THE LIBRARY</div><h2>Engineering resources</h2><p>Find technical information, practical references and learning materials.</p></div>
+        <div class="library-count"><strong id="visibleCount">0</strong><span>items available</span></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search title, model, manufacturer or keyword…"></label>
+        <select id="categoryFilter" aria-label="Filter by category">
+          <option value="all">All categories</option>
+          <option value="PDF Library">PDF Library</option>
+          <option value="Pump & Motor Gallery">Pump & Motor Gallery</option>
+          <option value="Calculations">Calculations</option>
+          <option value="Technical Notes">Technical Notes</option>
+          <option value="Special Resources">Special Resources</option>
+        </select>
+      </div>
+
+      <div class="category-grid">
+        <button class="category-tile active" data-category="all"><span class="tile-icon">▦</span><span><b>All resources</b><small>Browse everything</small></span></button>
+        <button class="category-tile" data-category="PDF Library"><span class="tile-icon">▤</span><span><b>PDF library</b><small>Manuals & catalogues</small></span></button>
+        <button class="category-tile" data-category="Pump & Motor Gallery"><span class="tile-icon">⚙</span><span><b>Pumps & motors</b><small>Photos & specifications</small></span></button>
+        <button class="category-tile" data-category="Calculations"><span class="tile-icon">∑</span><span><b>Calculations</b><small>Formulas & examples</small></span></button>
+        <button class="category-tile" data-category="Technical Notes"><span class="tile-icon">▧</span><span><b>Technical notes</b><small>Lessons & guides</small></span></button>
+        <button class="category-tile" data-category="Special Resources"><span class="tile-icon">✧</span><span><b>Special resources</b><small>Diagrams & more</small></span></button>
+      </div>
+
+      <div class="results-heading"><h3 id="resultsTitle">Latest resources</h3><span id="resultsHint">Newest additions from the library</span></div>
+      <div id="resourceGrid" class="resource-grid">
+        <div class="loading-card"><div class="spinner"></div><span>Loading engineering resources…</span></div>
+      </div>
+      <div id="emptyState" class="empty-state hidden"><div>⌕</div><h3>No resources found</h3><p>Try another search term or select a different category.</p></div>
+    </section>
+
+    <section class="about-section" id="about">
+      <div class="about-symbol">HM<span>+</span></div>
+      <div><div class="eyebrow">ABOUT THE PLATFORM</div><h2>Knowledge that keeps<br>industry moving.</h2></div>
+      <p>Hydraulic Mastery Engineering Hub brings useful hydraulic engineering resources together in one accessible place. Explore, learn and build practical knowledge — one resource at a time.</p>
+    </section>
+  </main>
+
+  <footer><a class="footer-brand" href="#">HYDRAULIC <span>MASTERY</span></a><span>Engineering Knowledge Hub</span><span>© <span id="year"></span> Hydraulic Mastery</span></footer>
+
+  <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="modal-backdrop" data-close="login"></div>
+    <div class="modal-panel small-panel">
+      <button class="modal-close" data-close="login" aria-label="Close">×</button>
+      <div class="eyebrow">RESTRICTED AREA</div><h2 id="loginTitle">Administrator login</h2>
+      <p class="modal-subtitle">Sign in with your authorised administrator account.</p>
+      <form id="loginForm">
+        <label>Email address<input id="loginEmail" type="email" autocomplete="username" required placeholder="admin@example.com"></label>
+        <label>Password<input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Your password"></label>
+        <button class="button button-primary full-button" type="submit">Sign in securely</button>
+        <p id="loginMessage" class="form-message" aria-live="polite"></p>
+      </form>
+    </div>
+  </div>
+
+  <div id="adminModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+    <div class="modal-backdrop" data-close="admin"></div>
+    <div class="modal-panel admin-panel">
+      <button class="modal-close" data-close="admin" aria-label="Close">×</button>
+      <div class="eyebrow">CONTENT MANAGEMENT</div><h2 id="adminTitle">Resource manager</h2>
+      <p class="modal-subtitle">Publish a resource to the public knowledge library.</p>
+      <form id="resourceForm">
+        <input type="hidden" id="editingId">
+        <div class="form-grid">
+          <label>Resource title<input id="resourceTitle" required maxlength="140" placeholder="e.g. Rexroth A10VSO Service Manual"></label>
+          <label>Category<select id="resourceCategory" required>
+            <option>PDF Library</option><option>Pump & Motor Gallery</option><option>Calculations</option><option>Technical Notes</option><option>Special Resources</option>
+          </select></label>
+          <label>Manufacturer / model<input id="resourceModel" maxlength="120" placeholder="e.g. Bosch Rexroth / A10VSO"></label>
+          <label>Tags<input id="resourceTags" maxlength="200" placeholder="pump, axial piston, service"></label>
+        </div>
+        <label>Description<textarea id="resourceDescription" rows="3" maxlength="1500" placeholder="Describe what this resource contains…"></textarea></label>
+        <label id="contentLabel">Calculation / note content <span class="optional">(optional)</span><textarea id="resourceContent" rows="5" maxlength="12000" placeholder="Add formulas, steps, notes or useful technical details…"></textarea></label>
+        <label>Attach a file <span class="optional">(PDF, image or document; max 25 MB)</span><input id="resourceFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"></label>
+        <p id="currentFile" class="current-file hidden"></p>
+        <label class="check-row"><input id="resourcePublished" type="checkbox" checked> Publish this resource to the public library</label>
+        <div class="form-actions"><button class="button button-primary" type="submit" id="saveResourceBtn">Publish resource</button><button class="button button-ghost" type="button" id="cancelEditBtn">Clear form</button></div>
+        <p id="resourceMessage" class="form-message" aria-live="polite"></p>
+      </form>
+      <div class="admin-list-wrap"><h3>Manage published resources</h3><div id="adminResourceList"><p class="muted">Loading…</p></div></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
